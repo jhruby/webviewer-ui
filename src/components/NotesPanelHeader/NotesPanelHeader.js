@@ -84,7 +84,7 @@ function NotesPanelHeader({
       setFilterEnabled(true);
     }
 
-    const toggleFilterStyle = (types, authors, colors, statuses) => {
+    const toggleFilterStyle = ({ detail: { types, authors, colors, statuses } }) => {
       if (types.length > 0 || authors.length > 0 || colors.length > 0 || statuses.length > 0) {
         setFilterEnabled(true);
       } else {
@@ -212,6 +212,9 @@ function NotesPanelHeader({
             title={t('component.filter')}
             ariaPressed={filterEnabled}
           />
+        </div>
+        <div className="sort-row-last">
+          {filterEnabled && <span>{t('message.filterApplied')}</span>}
         </div>
       </DataElementWrapper>}
     </DataElementWrapper>

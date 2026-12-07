@@ -1,4 +1,4 @@
-import { createRasterizedPrintPages, cancelPrint } from './rasterPrint';
+import { createRasterizedPrintPages, createPrintNotesSummary, cancelPrint } from './rasterPrint';
 import { registerInstance, resetInstances, runWithInstance, setCurrentInstanceId, setDocumentViewer } from 'core/documentViewers';
 
 const createPrintingViewer = (canvasId) => {
@@ -59,6 +59,20 @@ describe('raster print with two WebViewer instances', () => {
     expect(first.document.cancelLoadCanvas).toHaveBeenCalledWith('first-canvas');
   });
 
+  it('cancels the pending canvas for a dialog job and settles its page promise', async () => {
+    const first = createPrintingViewer('first-canvas');
+    const second = createPrintingViewer('second-canvas');
+    const controller = new AbortController();
+    const [page] = createRasterizedPrintPages(first.core, [1], { signal: controller.signal }, undefined, 1);
+    createRasterizedPrintPages(second.core, [1], {}, undefined, 2);
+
+    controller.abort();
+
+    await expect(page).resolves.toBeNull();
+    expect(first.document.cancelLoadCanvas).toHaveBeenCalledWith('first-canvas');
+    expect(second.document.cancelLoadCanvas).not.toHaveBeenCalled();
+  });
+
   it('should stop tracking a finished page only in the instance that printed it', async () => {
     const first = createPrintingViewer('first-canvas');
     const second = createPrintingViewer('second-canvas');
@@ -78,4 +92,25 @@ describe('raster print with two WebViewer instances', () => {
     expect(first.document.cancelLoadCanvas).not.toHaveBeenCalled();
     expect(second.document.cancelLoadCanvas).toHaveBeenCalledWith('second-canvas');
   });
+});
+
+it('renders printed comments with the deployed table and reply list markup', () => {
+  const comment = {
+    PageNumber: 2,
+    Listable: true,
+    Printable: true,
+    Icon: 'Comment',
+    isReply: () => false,
+    isGrouped: () => false,
+    getContents: () => '<b>Comment</b>',
+    getReplies: () => [{ getContents: () => '<i>Reply</i>' }],
+  };
+  const core = { getAnnotationsList: () => [comment] };
+  const summary = createPrintNotesSummary(core, [2], { sortStrategy: 'position' });
+  const cells = summary.querySelectorAll('.print__table td');
+
+  expect(cells[0].textContent).toBe('2');
+  expect(cells[1].querySelector('b').textContent).toBe('Comment');
+  expect(cells[1].querySelector('ul li i').textContent).toBe('Reply');
+  expect(createPrintNotesSummary(core, [1], { sortStrategy: 'position' })).toBeNull();
 });

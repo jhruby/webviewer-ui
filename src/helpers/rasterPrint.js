@@ -1,4 +1,5 @@
 import getCurrentT from 'helpers/getCurrentT';
+import DOMPurify from 'dompurify';
 
 import dayjs from 'dayjs';
 import LocalizedFormat from 'dayjs/plugin/localizedFormat';
@@ -165,6 +166,56 @@ export const creatingNotesPage = (core, annotations, pageNumber, dateFormat, lan
   resolve(container);
 });
 
+export const createPrintNotesSummary = (core, pages, { sortStrategy }) => {
+  const pageNumbers = new Set(pages);
+  const notes = core.getAnnotationsList().filter((annotation) => pageNumbers.has(annotation.PageNumber) &&
+    annotation.Listable && !annotation.isReply() && !annotation.isGrouped() &&
+    annotation.Printable && annotation.Icon === 'Comment' && !annotation.Hidden);
+  if (!notes.length) {
+    return null;
+  }
+
+  const t = getCurrentT();
+  const container = document.createElement('div');
+  container.className = 'page__container';
+  const title = document.createElement('h1');
+  const hostTitle = window.parent.document.title;
+  const separator = hostTitle.lastIndexOf('|');
+  title.textContent = separator < 0 ? hostTitle : hostTitle.slice(0, separator).trim();
+  container.appendChild(title);
+
+  const table = document.createElement('table');
+  table.className = 'print__table';
+  const header = document.createElement('tr');
+  for (const label of ['option.shared.pageNumber', 'option.shared.notes']) {
+    const heading = document.createElement('th');
+    heading.scope = 'col';
+    heading.textContent = t(label);
+    header.appendChild(heading);
+  }
+  table.appendChild(header);
+  const sanitizeNote = (note) => DOMPurify.sanitize(note.getContents(), { USE_PROFILES: { html: true }, RETURN_DOM_FRAGMENT: true });
+  for (const annotation of getSortStrategies()[sortStrategy].getSortedNotes(notes)) {
+    const row = document.createElement('tr');
+    row.insertCell().textContent = annotation.PageNumber;
+    const content = row.insertCell();
+    content.appendChild(sanitizeNote(annotation));
+    const replies = annotation.getReplies();
+    if (replies.length) {
+      const list = document.createElement('ul');
+      for (const reply of replies) {
+        const item = document.createElement('li');
+        item.appendChild(sanitizeNote(reply));
+        list.appendChild(item);
+      }
+      content.appendChild(list);
+    }
+    table.appendChild(row);
+  }
+  container.appendChild(table);
+  return container;
+};
+
 const createWidgetContainer = (core, pageIndex) => {
   const { width, height } = core.getPageInfo(pageIndex + 1);
   const widgetContainer = document.createElement('div');
@@ -297,12 +348,37 @@ const getPrintRotation = (core, pageIndex, maintainPageOrientation) => {
   return core.getRotation(pageIndex + 1);
 };
 
-const creatingImage = (core, pageNumber, pageOptions, printJob) => new Promise((resolve) => {
+const creatingImage = (core, pageNumber, pageOptions, printJob) => new Promise((resolve, reject) => {
   const { includeAnnotations, maintainPageOrientation, isCurrentView, createCanvases = false, isGrayscale = false } = pageOptions;
+  const { signal } = pageOptions;
+  if (signal?.aborted) {
+    resolve(null);
+    return;
+  }
+  const doc = core.getDocument();
   const pageIndex = pageNumber - 1;
   const printRotation = getPrintRotation(core, pageIndex, maintainPageOrientation);
-  const onCanvasLoaded = async (canvas) => {
+  const removePendingCanvas = () => {
     printJob.pendingCanvases = printJob.pendingCanvases.filter((pendingCanvas) => pendingCanvas !== id);
+  };
+  const cancelCanvasLoad = () => {
+    removePendingCanvas();
+    try {
+      doc.cancelLoadCanvas(id);
+    } catch (error) {
+      console.warn('Unable to cancel print canvas', error);
+    } finally {
+      resolve(null);
+    }
+  };
+  const onCanvasLoaded = async (canvas) => {
+    signal?.removeEventListener('abort', cancelCanvasLoad);
+    removePendingCanvas();
+    if (signal?.aborted) {
+      doc.unloadCanvasResources(id);
+      resolve(null);
+      return;
+    }
     positionCanvas(core, canvas, pageIndex);
     let printableAnnotInfo = [];
     if (!includeAnnotations) {
@@ -350,21 +426,48 @@ const creatingImage = (core, pageNumber, pageOptions, printJob) => new Promise((
 
     const alwaysPrintAnnotationsInColor = core.getDocumentViewer().isAlwaysPrintAnnotationsInColorEnabled();
     const drawAnnotationsInGrayscale = isGrayscale && !alwaysPrintAnnotationsInColor;
-    await drawAnnotationsOnCanvas(core, canvas, pageNumber, drawAnnotationsInGrayscale);
+    let imageData;
+    try {
+      await drawAnnotationsOnCanvas(core, canvas, pageNumber, drawAnnotationsInGrayscale);
+      imageData = canvas.toDataURL();
+    } catch (error) {
+      reject(error);
+      return;
+    } finally {
+      printableAnnotInfo.forEach(({ annotation, printable }) => {
+        annotation.Printable = printable;
+      });
+      if (pageOptions.releaseCanvas) {
+        doc.unloadCanvasResources(id);
+      }
+    }
 
-    printableAnnotInfo.forEach((info) => {
-      info.annotation.Printable = info.printable;
-    });
+    if (signal?.aborted) {
+      resolve(null);
+      return;
+    }
 
     if (createCanvases) {
-      resolve(canvas.toDataURL());
+      resolve(imageData);
+      return;
     }
 
     const img = document.createElement('img');
-    img.src = canvas.toDataURL();
+    const cancelImageLoad = () => {
+      img.onload = null;
+      img.onerror = null;
+      resolve(null);
+    };
+    signal?.addEventListener('abort', cancelImageLoad, { once: true });
     img.onload = () => {
+      signal?.removeEventListener('abort', cancelImageLoad);
       resolve(img);
     };
+    img.onerror = () => {
+      signal?.removeEventListener('abort', cancelImageLoad);
+      reject(new Error('Could not render the print image'));
+    };
+    img.src = imageData;
   };
 
   let zoom = 1;
@@ -383,7 +486,7 @@ const creatingImage = (core, pageNumber, pageOptions, printJob) => new Promise((
     zoom = calculatePageZoom(core, pageNumber);
   }
 
-  const id = core.getDocument().loadCanvas({
+  const id = doc.loadCanvas({
     pageNumber,
     zoom,
     pageRotation: printRotation,
@@ -394,6 +497,7 @@ const creatingImage = (core, pageNumber, pageOptions, printJob) => new Promise((
   });
 
   printJob.pendingCanvases.push(id);
+  signal?.addEventListener('abort', cancelCanvasLoad, { once: true });
 });
 
 // Pass `instanceId` when calling after an await, where the ambient instance may have changed.
@@ -412,6 +516,8 @@ export const createRasterizedPrintPages = (core, pagesToPrint, printOptions, onP
       isCurrentView: printOptions?.isPrintCurrentView || printOptions?.isCurrentView,
       createCanvases: printOptions?.createCanvases,
       isGrayscale: printOptions?.isGrayscale,
+      releaseCanvas: printOptions?.releaseCanvas,
+      signal: printOptions?.signal,
     }, printJob));
 
     if (onProgress) {

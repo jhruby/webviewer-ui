@@ -9,8 +9,8 @@
  * @example
 WebViewer(...)
   .then(function(instance) {
-    instance.UI.addEventListener(instance.UI.Events.ANNOTATION_FILTER_CHANGED, (types, authors, colors, statuses, checkRepliesForAuthorFilter) => {
-      console.log(types, authors, colors, statuses, checkRepliesForAuthorFilter);
+    instance.UI.addEventListener(instance.UI.Events.ANNOTATION_FILTER_CHANGED, (event) => {
+      console.log(event.detail);
     });
 
     instance.UI.addEventListener(instance.UI.Events.VISIBILITY_CHANGED, (dataElement, isVisible) => {

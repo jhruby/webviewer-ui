@@ -12,9 +12,11 @@ const SearchOptionsFlyout = ({
   isPanelOpen,
   isKeyboardTriggered,
   isCaseSensitive,
+  isRightToLeft,
   isWholeWord,
   isWildcard,
   onCaseSensitiveSearchOptionChange,
+  onRightToLeftOptionChange,
   wholeWordSearchOptionOnChange,
   wildcardOptionOnChange,
 }) => {
@@ -74,6 +76,21 @@ const SearchOptionsFlyout = ({
             />
           ),
         },
+        {
+          type: 'customElement',
+          render: (onFlyoutKeyDown) => (
+            <Choice
+              onKeyDown={onFlyoutKeyDown}
+              forceFocusVisible={isKeyboardTriggered}
+              dataElement="rightToLeftSearchOption"
+              id="right-to-left-option"
+              checked={isRightToLeft}
+              onChange={onRightToLeftOptionChange}
+              label={t('option.searchPanel.rightToLeft')}
+              tabIndex={isPanelOpen ? 0 : -1}
+            />
+          ),
+        },
       ],
     };
 
@@ -82,7 +99,7 @@ const SearchOptionsFlyout = ({
     } else {
       dispatch(actions.updateFlyout(searchOptionsFlyout.dataElement, searchOptionsFlyout));
     }
-  }, [isCaseSensitive, isWholeWord, isWildcard, isPanelOpen, isKeyboardTriggered, onCaseSensitiveSearchOptionChange, wholeWordSearchOptionOnChange, wildcardOptionOnChange]);
+  }, [isCaseSensitive, isWholeWord, isWildcard, isPanelOpen, isKeyboardTriggered, onCaseSensitiveSearchOptionChange, wholeWordSearchOptionOnChange, wildcardOptionOnChange, isRightToLeft, onRightToLeftOptionChange]);
 
   return null;
 };
@@ -90,10 +107,12 @@ const SearchOptionsFlyout = ({
 SearchOptionsFlyout.propTypes = {
   isCaseSensitive: PropTypes.bool.isRequired,
   isWholeWord: PropTypes.bool.isRequired,
+  isRightToLeft: PropTypes.bool.isRequired,
   isWildcard: PropTypes.bool.isRequired,
   isPanelOpen: PropTypes.bool,
   isKeyboardTriggered: PropTypes.bool,
   onCaseSensitiveSearchOptionChange: PropTypes.func.isRequired,
+  onRightToLeftOptionChange: PropTypes.func.isRequired,
   wholeWordSearchOptionOnChange: PropTypes.func.isRequired,
   wildcardOptionOnChange: PropTypes.func.isRequired,
 };

@@ -57,7 +57,6 @@ const NotesPanel = ({
 }) => {
   const core = useInstanceCore();
   const sortStrategy = useSelector(selectors.getSortStrategy);
-  const isOpen = useSelector((state) => selectors.isElementOpen(state, DataElements.NOTES_PANEL));
   const isDisabled = useSelector((state) => selectors.isElementDisabled(state, DataElements.NOTES_PANEL));
   const pageLabels = useSelector(selectors.getPageLabels, shallowEqual);
   const customNoteFilter = useSelector(selectors.getCustomNoteFilter, shallowEqual);
@@ -394,7 +393,7 @@ const NotesPanel = ({
     : css({});
 
 
-  const showNotePanel = !isDisabled && (isOpen || notesInLeftPanel || isCustomPanel);
+  const showNotePanel = !isDisabled;
   const showPlaceHolder = isMultiSelectMode && !isDocumentReadOnly;
   const placeHolder = showMultiReply ? MultiReplyPlaceHolder : MultiSelectPlaceHolder;
   const showMultiSelectControls = isMultiSelectMode && !isDocumentReadOnly;

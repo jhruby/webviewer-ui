@@ -3,6 +3,7 @@ import classNames from 'classnames';
 import { useSelector, useDispatch } from 'react-redux';
 import { useTranslation } from 'react-i18next';
 import useCore from 'hooks/useCore';
+import { getCurrentInstanceId } from 'core/documentViewers';
 import actions from 'actions';
 import selectors from 'selectors';
 import PropTypes from 'prop-types';
@@ -25,6 +26,7 @@ const TABS_ID = 'filterAnnotModal';
 
 const FilterAnnotModal = ({ isInFormBuilderMode }) => {
   const { core } = useCore();
+  const instanceId = useSelector(selectors.getInstanceId) ?? getCurrentInstanceId();
   const [isDisabled, isOpen, colorMap, selectedTab, annotationFilters,
     isMeasurementAnnotationFilterEnabled, customNoteFilter] = useSelector((state) => [
     selectors.isElementDisabled(state, DataElements.FILTER_MODAL),
@@ -76,7 +78,12 @@ const FilterAnnotModal = ({ isInFormBuilderMode }) => {
   };
 
   const filterApply = () => {
-    const newFilter = (annot, documentViewerKey = 1) => {
+    filterApplyParam(typesFilter, authorFilter, checkRepliesForAuthorFilter, colorFilter, statusFilter);
+    closeModal();
+  };
+
+  const filterApplyParam = (typesFilter, authorFilter, checkRepliesForAuthorFilter, colorFilter, statusFilter) => {
+    const newFilter = (annot, documentViewerKey) => {
       let type = true;
       let author = true;
       let color = true;
@@ -159,11 +166,16 @@ const FilterAnnotModal = ({ isInFormBuilderMode }) => {
         }));
     }
     core.getDocumentViewers().forEach((documentViewer) => documentViewer.getAnnotationManager().drawAnnotationsFromList(redrawList));
-    fireEvent(
-      Events.ANNOTATION_FILTER_CHANGED,
-      [typesFilter, authorFilter, colorFilter, statusFilter, checkRepliesForAuthorFilter]
-    );
-    closeModal();
+    const detail = {
+      types: typesFilter,
+      authors: authorFilter,
+      colors: colorFilter,
+      statuses: statusFilter,
+      checkRepliesForAuthorFilter,
+    };
+    fireEvent(Events.ANNOTATION_FILTER_CHANGED,
+      new CustomEvent(Events.ANNOTATION_FILTER_CHANGED, { detail, bubbles: true, cancelable: true }),
+      undefined, instanceId);
   };
 
   const filterClear = () => {
@@ -193,11 +205,25 @@ const FilterAnnotModal = ({ isInFormBuilderMode }) => {
   useEffect(() => {
     const clearAllFilters = () => {
       filterClear();
-      filterApply();
+      filterApplyParam([], [], false, [], []);
     };
+
+    const applyFilterEvent = ({ source, data }) => {
+      if (source !== window.parent || data?.cmd !== 'applyAnnotationFilter') {
+        return;
+      }
+      const { types = [], authors = [], checkRepliesForAuthorFilter = true, colors = [], statuses = [] } = data;
+      if ([types, authors, colors, statuses].every(Array.isArray)) {
+        filterApplyParam(types, authors, checkRepliesForAuthorFilter, colors, statuses);
+      }
+    };
+
     core.addEventListener('documentUnloaded', clearAllFilters);
+    window.addEventListener('message', applyFilterEvent);
+
     return () => {
       core.removeEventListener('documentUnloaded', clearAllFilters);
+      window.removeEventListener('message', applyFilterEvent);
     };
   }, []);
 
@@ -267,7 +293,7 @@ const FilterAnnotModal = ({ isInFormBuilderMode }) => {
 
   useEffect(() => {
     if (selectedTab === DataElements.ANNOTATION_STATUS_FILTER_PANEL_BUTTON && !ifShowAnnotationStatus) {
-      dispatch(actions.setSelectedTab(TABS_ID, DataElements.ANNOTATION_USER_FILTER_PANEL_BUTTON));
+      dispatch(actions.setSelectedTab(TABS_ID, DataElements.ANNOTATION_COLOR_FILTER_PANEL_BUTTON));
     }
   }, [isOpen, selectedTab, ifShowAnnotationStatus]);
 
@@ -428,12 +454,12 @@ const FilterAnnotModal = ({ isInFormBuilderMode }) => {
               <div className="body">
                 <Tabs id={TABS_ID}>
                   <div className="tab-list">
-                    <Tab dataElement={DataElements.ANNOTATION_USER_FILTER_PANEL_BUTTON}>
+                    {/*<Tab dataElement={DataElements.ANNOTATION_USER_FILTER_PANEL_BUTTON}>
                       <button className="tab-options-button">
                         {t('option.filterAnnotModal.user')}
                       </button>
                     </Tab>
-                    <div className="tab-options-divider" />
+                    <div className="tab-options-divider" />*/}
                     <Tab dataElement={DataElements.ANNOTATION_COLOR_FILTER_PANEL_BUTTON}>
                       <button className="tab-options-button">
                         {t('option.filterAnnotModal.color')}

@@ -52,7 +52,9 @@ function SearchOverlay(props) {
   const { isCaseSensitive, setCaseSensitive, isWholeWord, setWholeWord, isWildcard, setWildcard, setSearchStatus } = props;
   const { searchStatus, isPanelOpen } = props;
   const { showReplaceSpinner, setShowReplaceSpinner } = props;
+  const numberOfResultsFound = searchResults?.length ?? 0;
   const [isReplaceBtnDisabled, setReplaceBtnDisabled] = useState(true);
+  const [isRightToLeft, setRightToLeft] = React.useState(false);
   const [isReplaceAllBtnDisabled, setReplaceAllBtnDisabled] = useState(true);
   const [isReplacementRegexValid, setReplacementRegexValid] = useState(true);
   const [allowInitialSearch, setAllowInitialSearch] = useState(false);
@@ -60,6 +62,7 @@ function SearchOverlay(props) {
   const [isSearchOptionsFlyoutKeyboardTriggered, setSearchOptionsFlyoutKeyboardTriggered] = useState(false);
   const isSearchAndReplaceDisabled = useSelector((state) => selectors.isElementDisabled(state, 'searchAndReplace'));
   const isSpreadsheetEditorModeEnabled = useSelector(selectors.isSpreadsheetEditorModeEnabled);
+  const contentUserId = useSelector((state) => selectors.getContentUserId(state));
   const searchTextInputRef = useRef();
   const waitTime = 300; // Wait time in milliseconds
   const dispatch = useDispatch();
@@ -75,6 +78,10 @@ function SearchOverlay(props) {
       setReplacementRegexValid(false);
     }
   }, []);
+
+  useEffect(() => {
+    setRightToLeft(localStorage.getItem(`rightToLeftSearch_${contentUserId}`) === 'true');
+  }, [contentUserId]);
 
   useEffect(() => {
     if (numberOfResultsFound > 0) {
@@ -108,12 +115,13 @@ function SearchOverlay(props) {
           caseSensitive: isCaseSensitive,
           wholeWord: isWholeWord,
           wildcard: isWildcard,
+          rightToLeft: isRightToLeft
         });
       }
     } else {
       clearSearchResult();
     }
-  }, [isCaseSensitive, isWholeWord, isWildcard, activeDocumentViewerKey]);
+  }, [isCaseSensitive, isWholeWord, isWildcard, activeDocumentViewerKey, isRightToLeft]);
 
   const search = async (searchValue) => {
     if (searchValue && searchValue.length > 0) {
@@ -123,6 +131,7 @@ function SearchOverlay(props) {
         caseSensitive: isCaseSensitive,
         wholeWord: isWholeWord,
         wildcard: isWildcard,
+        rightToLeft: isRightToLeft
       });
     } else {
       clearSearchResult();
@@ -131,7 +140,7 @@ function SearchOverlay(props) {
 
   const debouncedSearch = useCallback(
     debounce(search, waitTime),
-    [isCaseSensitive, isWholeWord, isWildcard]
+    [isCaseSensitive, isWholeWord, isWildcard, isRightToLeft]
   );
 
   const throttleSearch = throttle(search, waitTime);
@@ -147,7 +156,7 @@ function SearchOverlay(props) {
       throttleSearch,
       officeEditorIsReplaceInProgress
     };
-  }, [searchValue, throttleSearch, officeEditorIsReplaceInProgress, isCaseSensitive, isWholeWord, isWildcard]);
+  }, [searchValue, throttleSearch, officeEditorIsReplaceInProgress, isCaseSensitive, isWholeWord, isWildcard, isRightToLeft]);
 
   useEffect(() => {
     core.addEventListener('pagesUpdated', onPagesUpdated);
@@ -230,6 +239,17 @@ function SearchOverlay(props) {
       const isChecked = event.target.checked;
       setWildcard(isChecked);
     }, [],
+  );
+
+  const rightToLeftOptionOnChange = useCallback(
+    async function rightToLeftOptionOnChangeCallback(event) {
+      const isChecked = event.target.checked;
+      setRightToLeft(isChecked);
+
+      if (localStorage) {
+        localStorage.setItem(`rightToLeftSearch_${contentUserId}`, isChecked);
+      }
+    }, [contentUserId],
   );
 
   const nextButtonOnClick = useCallback(
@@ -349,13 +369,14 @@ function SearchOverlay(props) {
   if (isSearchOverlayDisabled) {
     return null;
   }
-  const numberOfResultsFound = searchResults ? searchResults.length : 0;
 
   const isSearchDoneAndNotProcessingResults = searchStatus === 'SEARCH_DONE' && !isProcessingSearchResults;
   const showSpinner = (!isSearchDoneAndNotProcessingResults || isSearchInProgress) ? <Spinner /> : null;
   const shouldShowReplaceToggleButton = !isSearchAndReplaceDisabled && isReplacementRegexValid;
   const shouldShowReplaceInput = shouldShowReplaceToggleButton && isReplaceInputActive;
-  const shouldShowDotOnFilterButton = isCaseSensitive || isWholeWord || isWildcard;
+  const shouldShowDotOnFilterButton = isCaseSensitive || isWholeWord || isWildcard || isRightToLeft;
+  const className = `search-panel-input${  isRightToLeft ? ' right-to-left' : ''  }${(searchValue !== undefined) && searchValue.length > 0 ? ' with-value' : ''}`;
+
 
   return (
     <div className="SearchOverlay">
@@ -363,7 +384,7 @@ function SearchOverlay(props) {
         <div className='input-container'>
           <Icon glyph="icon-header-search" />
           <input
-            className='search-panel-input'
+            className={className}
             ref={searchTextInputRef}
             type="text"
             autoComplete="off"
@@ -446,11 +467,13 @@ function SearchOverlay(props) {
       )}
       <SearchOptionsFlyout
         isCaseSensitive={isCaseSensitive}
+        isRightToLeft={isRightToLeft}
         isWholeWord={isWholeWord}
         isWildcard={isWildcard}
         isPanelOpen={isPanelOpen}
         isKeyboardTriggered={isSearchOptionsFlyoutKeyboardTriggered}
         onCaseSensitiveSearchOptionChange={caseSensitiveSearchOptionOnChange}
+        onRightToLeftOptionChange={rightToLeftOptionOnChange}
         wholeWordSearchOptionOnChange={wholeWordSearchOptionOnChange}
         wildcardOptionOnChange={wildcardOptionOnChange}
       />

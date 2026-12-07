@@ -77,10 +77,21 @@ export default (state, i18n, documentViewer) => {
   const i18nURL = window.isApryseWebViewerWebComponent
     ? `${window.webViewerPath || './'}ui/i18n/{{ns}}-{{lng}}.json`
     : './i18n/{{ns}}-{{lng}}.json';
+  let loadPath = i18nURL;
+  try {
+    const hostLoadPath = window.parent.document.querySelector('meta[name="i18n"]')?.content;
+    if (hostLoadPath && !hostLoadPath.startsWith('%')) {
+      loadPath = hostLoadPath;
+    }
+  } catch (error) {
+    if (error.name !== 'SecurityError') {
+      throw error;
+    }
+  }
   const backendOptions = {
     ...options,
     backend: {
-      loadPath: i18nURL,
+      loadPath,
       request: requestWithXmlHttpRequest,
     },
   };

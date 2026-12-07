@@ -43,7 +43,7 @@ const addRangeOfPagesTo = (pagesToPrint, range, pageLabels, totalPages) => {
 
   if (range[1] === '') {
     // range like 4- means page 4 to the end of the document
-    end = core.getTotalPages();
+    end = totalPages;
   } else {
     end = getPageNumber(range[1], pageLabels, totalPages);
   }

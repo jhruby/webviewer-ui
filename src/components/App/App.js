@@ -68,6 +68,8 @@ import { defaultOfficeEditorPanels } from '../../redux/officeEditorModularCompon
 import setLanguage from 'src/apis/setLanguage';
 import { loadDefaultFonts } from 'src/helpers/loadFont';
 import './App.scss';
+import FilterAnnotModal from 'components/FilterAnnotModal';
+import PrintModal from 'components/PrintModal';
 import LayersPanel from 'components/LayersPanel';
 import TabsHeader from 'components/TabsHeader';
 import useTabFocus from 'hooks/useTabFocus';
@@ -643,7 +645,6 @@ const App = ({ removeEventHandlers, initialDirection, instanceRootNode }) => {
         />
         <LazyLoadWrapper Component={LazyLoadComponents.ContentEditLinkModal} dataElement={DataElements.CONTENT_EDIT_LINK_MODAL} />
         <LazyLoadWrapper Component={LazyLoadComponents.SignatureModal} dataElement={DataElements.SIGNATURE_MODAL} />
-        <LazyLoadWrapper Component={LazyLoadComponents.PrintModal} dataElement={DataElements.PRINT_MODAL} />
         <LazyLoadWrapper Component={LazyLoadComponents.ErrorModal} dataElement={DataElements.ERROR_MODAL} />
         <LazyLoadWrapper Component={LazyLoadComponents.PasswordModal} dataElement={DataElements.PASSWORD_MODAL} />
         <LazyLoadWrapper
@@ -659,7 +660,6 @@ const App = ({ removeEventHandlers, initialDirection, instanceRootNode }) => {
           dataElement={DataElements.LINK_MODAL}
           onOpenHook={useOnRightClickAnnotation}
         />
-        <LazyLoadWrapper Component={LazyLoadComponents.FilterAnnotModal} dataElement={DataElements.FILTER_MODAL} />
         <LazyLoadWrapper
           Component={LazyLoadComponents.PageRedactionModal}
           dataElement={DataElements.PAGE_REDACT_MODAL}
@@ -668,6 +668,7 @@ const App = ({ removeEventHandlers, initialDirection, instanceRootNode }) => {
         <LazyLoadWrapper Component={LazyLoadComponents.SettingsModal} dataElement={DataElements.SETTINGS_MODAL} />
         <LazyLoadWrapper Component={LazyLoadComponents.SaveModal} dataElement={DataElements.SAVE_MODAL} />
         <LazyLoadWrapper Component={LazyLoadComponents.InsertPageModal} dataElement={DataElements.INSERT_PAGE_MODAL} />
+        <FilterAnnotModal />
         {
           /*
             There were issues appearing in WebViewer BIM add-on with lazy loading ProgressModal.
@@ -684,6 +685,7 @@ const App = ({ removeEventHandlers, initialDirection, instanceRootNode }) => {
           Component={LazyLoadComponents.ColorPickerModal}
           dataElement={DataElements.COLOR_PICKER_MODAL}
         />
+        <PrintModal />
         <LazyLoadWrapper Component={LazyLoadComponents.OpenFileModal} dataElement={DataElements.OPEN_FILE_MODAL} />
         {customModals.length > 0 && (
           customModals.map((modal) => (

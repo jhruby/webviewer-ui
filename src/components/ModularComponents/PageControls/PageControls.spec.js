@@ -5,6 +5,7 @@ import PageControls from './PageControls';
 import core from 'core';
 
 const mockState = {
+  document: { totalPages: { 1: 9, 2: 5 } },
   viewer: {
     isMultiViewerMode: false,
     activeDocumentViewerKey: 1,
@@ -15,10 +16,6 @@ const mockState = {
     isCustomPageLabelsEnabled: {
       1: false,
       2: false,
-    },
-    totalPages: {
-      1: 9,
-      2: 5,
     },
     customPanels: [],
     pageLabels: {
@@ -92,6 +89,7 @@ describe('Page Controls Container component', () => {
   describe('MultiViewer mode', () => {
     it("reflects the active document's page count in the page controls container", () => {
       const wrapped1State = {
+        ...mockState,
         viewer: {
           ...mockState.viewer,
           isMultiViewerMode: true,
@@ -102,6 +100,7 @@ describe('Page Controls Container component', () => {
       expect(screen.getByRole('textbox').value).toBe('7');
 
       const wrapped2State = {
+        ...wrapped1State,
         viewer: {
           ...wrapped1State.viewer,
           activeDocumentViewerKey: 2,
@@ -112,8 +111,9 @@ describe('Page Controls Container component', () => {
       expect(screen.getByRole('textbox').value).toBe('3');
     });
 
-    it("reflects the active document's custom page labels in the page controls container", () => {
+    it('uses physical page numbers even when the active document has custom labels', () => {
       const wrapped1State = {
+        ...mockState,
         viewer: {
           ...mockState.viewer,
           isMultiViewerMode: true,
@@ -129,9 +129,10 @@ describe('Page Controls Container component', () => {
       };
       const Wrapped1 = withProviders(PageControls, wrapped1State);
       const { rerender } = render(<Wrapped1 {...props} />);
-      expect(screen.getByRole('textbox').value).toBe('vii');
+      expect(screen.getByRole('textbox').value).toBe('7');
 
       const wrapped2State = {
+        ...wrapped1State,
         viewer: {
           ...wrapped1State.viewer,
           activeDocumentViewerKey: 2,
@@ -139,7 +140,7 @@ describe('Page Controls Container component', () => {
       };
       const Wrapped2 = withProviders(PageControls, wrapped2State);
       rerender(<Wrapped2 {...props} />);
-      expect(screen.getByRole('textbox').value).toBe('c');
+      expect(screen.getByRole('textbox').value).toBe('3');
     });
   });
 });

@@ -26,11 +26,11 @@ import actions from 'actions';
 import core from 'core';
 import { getSearchListeners } from 'helpers/search';
 import selectors from 'selectors';
-import { bindToInstance, createInstanceScopedState, getCurrentInstanceId, runWithInstance } from 'core/documentViewers';
+import { bindToInstance, getCurrentInstanceId, runWithInstance } from '../core/documentViewers';
 
 const onResultThrottleTimeout = 100;
 
-const searchThrottleState = createInstanceScopedState(() => ({ isStillProcessingResults: false, throttleResults: [] }));
+const activeSearches = new WeakMap();
 
 function buildSearchModeFlag(options = {}) {
   const SearchMode = core.getSearchMode();
@@ -55,116 +55,125 @@ function buildSearchModeFlag(options = {}) {
 }
 
 const searchTextFullFactory = (store) => (searchValue, options, isUserTriggered = true, config = {}) => {
-// The panel's debounce timer fires after the user may have clicked another instance,
-// so use the store's instance, not the ambient one.
+  // The debounce timer may run after the user has switched to another instance.
   const searchInstanceId = store ? selectors.getInstanceId(store.getState()) : getCurrentInstanceId();
   return runWithInstance(searchInstanceId, () => searchInInstance(store, searchInstanceId, searchValue, options, isUserTriggered, config));
 };
 
 const searchInInstance = async (store, searchInstanceId, searchValue, options, isUserTriggered, config) => {
   const { shouldDispatchUIActions = true } = config;
-  const throttle = searchThrottleState.get(searchInstanceId);
   const dispatch = shouldDispatchUIActions ? store?.dispatch : undefined;
-  // Store is optional. Default activeDocumentViewerKey is 1
-  const activeDocumentViewerKey = store ? selectors.getActiveDocumentViewerKey(store.getState()) : 1;
+  const viewerKey = store ? selectors.getActiveDocumentViewerKey(store.getState()) : 1;
+  const viewer = core.getDocumentViewer(viewerKey);
+  const searchMode = buildSearchModeFlag(options);
+  let canceled = false;
+  let streamFinished = false;
+  let firstResultDisplayed = false;
+  let resultTimeout;
+  let pendingResults = [];
+
+  const cleanup = () => {
+    viewer.removeEventListener('searchInProgress', onSearchStatus);
+    viewer.removeEventListener('beforeDocumentLoaded', cancel);
+    viewer.removeEventListener('documentUnloaded', cancel);
+    activeSearches.delete(viewer);
+  };
+  const cancel = () => {
+    canceled = true;
+    clearTimeout(resultTimeout);
+    cleanup();
+  };
+  const onSearchStatus = (isSearching) => {
+    if (isSearching === undefined) {
+      cancel();
+    }
+  };
+
+  const notifyCompletion = () => {
+    cleanup();
+    const results = viewer.getPageSearchResults();
+    const searchOptions = {
+      caseSensitive: false,
+      wholeWord: false,
+      wildcard: false,
+      regex: false,
+      searchUp: false,
+      ambientString: true,
+      ...options,
+    };
+    const nextResult = results[store?.getState().search?.nextResultIndex];
+    if (nextResult) {
+      viewer.setActiveSearchResult(nextResult);
+    }
+    for (const listener of getSearchListeners() || []) {
+      try {
+        listener(searchValue, searchOptions, results);
+      } catch (error) {
+        console.error(error);
+      }
+    }
+  };
+
+  const flushResults = bindToInstance(searchInstanceId, () => {
+    resultTimeout = undefined;
+    const batch = pendingResults;
+    pendingResults = [];
+    viewer.displayAdditionalSearchResults(batch);
+    if (!firstResultDisplayed) {
+      viewer.setActiveSearchResult(batch[0]);
+      firstResultDisplayed = true;
+    }
+    if (streamFinished && !canceled) {
+      notifyCompletion();
+    }
+  });
+
+  activeSearches.get(viewer)?.();
+  viewer.clearSearchResults();
+  activeSearches.set(viewer, cancel);
+  // Hosts can temporarily intercept completion listeners during the UI call.
+  // Register this reset listener after the host has restored the native event API.
+  Promise.resolve().then(() => {
+    if (!canceled && activeSearches.get(viewer) === cancel) {
+      viewer.addEventListener('searchInProgress', onSearchStatus);
+    }
+  });
+  viewer.addEventListener('beforeDocumentLoaded', cancel);
+  viewer.addEventListener('documentUnloaded', cancel);
+
   if (dispatch) {
-    // dispatch is only set when doing search through API (instance.searchText())
-    // When triggering search through UI, then redux updates are already handled inside component
     isUserTriggered && dispatch(actions.openElement('searchPanel'));
     dispatch(actions.searchTextFull(searchValue, options));
   }
 
-  const searchMode = buildSearchModeFlag(options);
-  let doneCallback = () => { };
-
-  let hasActiveResultBeenSet = false;
-  let resultTimeout;
-
-  const onResult = bindToInstance(searchInstanceId, (result) => {
-    throttle.throttleResults.push(result);
-    if (!resultTimeout) {
-      if (!throttle.isStillProcessingResults) {
-        throttle.isStillProcessingResults = true;
-      }
-      const activeDocumentViewer = core.getDocumentViewer(activeDocumentViewerKey);
-
-      resultTimeout = setTimeout(bindToInstance(searchInstanceId, () => {
-        activeDocumentViewer.displayAdditionalSearchResults(throttle.throttleResults);
-        if (!hasActiveResultBeenSet) {
-          // when full search is done, we make first found result to be the active result
-          activeDocumentViewer.setActiveSearchResult(result);
-          hasActiveResultBeenSet = true;
-        }
-        throttle.throttleResults = [];
-        resultTimeout = null;
-        doneCallback();
-      }), onResultThrottleTimeout);
-    }
-  });
-
-  const searchInProgressCallback = bindToInstance(searchInstanceId, (isSearching) => {
-    // execute search listeners when search is complete, thus hooking functionality search in progress event.
-    if (isSearching === false) {
-      doneCallback = () => {
-        const activeDocumentViewer = core.getDocumentViewer(activeDocumentViewerKey);
-        const results = activeDocumentViewer.getPageSearchResults();
-        const searchOptions = {
-          // default values
-          caseSensitive: false,
-          wholeWord: false,
-          wildcard: false,
-          regex: false,
-          searchUp: false,
-          ambientString: true,
-          // override values with those user gave
-          ...options,
-        };
-        const nextResultIndex = store?.getState().search?.nextResultIndex;
-
-        const result = results[nextResultIndex];
-        if (result) {
-          // when full search is done, we make first found result to be the active result
-          activeDocumentViewer.setActiveSearchResult(result);
-        }
-        const searchListeners = getSearchListeners() || [];
-        searchListeners.forEach((listener) => {
-          try {
-            listener(searchValue, searchOptions, results);
-          } catch (e) {
-            console.error(e);
-          }
-        });
-      };
-      throttle.isStillProcessingResults = false;
-
-      if (!resultTimeout) {
-        doneCallback();
-      }
-    }
-  });
-
-  function handleSearchError(error) {
-    if (dispatch) {
-      dispatch(actions.setProcessingSearchResults(false));
-    }
-    console.error(error);
-  }
-
-  const activeDocumentViewer = core.getDocumentViewer(activeDocumentViewerKey);
-  throttle.throttleResults = [];
-
-  activeDocumentViewer.clearSearchResults();
-  activeDocumentViewer.addEventListener('searchInProgress', searchInProgressCallback);
   try {
-    const searchStream = activeDocumentViewer.search(searchValue, searchMode);
+    const searchStream = viewer.search(options?.rightToLeft ? reverse(searchValue) : searchValue, searchMode);
     for await (const result of searchStream) {
-      onResult(result);
+      if (canceled) {
+        return;
+      }
+      pendingResults.push(result);
+      if (resultTimeout === undefined) {
+        resultTimeout = setTimeout(flushResults, onResultThrottleTimeout);
+      }
+    }
+    streamFinished = true;
+    // The host can wrap the Core stream to filter its results after the native completion event.
+    if (!canceled && resultTimeout === undefined) {
+      runWithInstance(searchInstanceId, notifyCompletion);
     }
   } catch (error) {
-    handleSearchError(error);
-  } finally {
-    activeDocumentViewer.removeEventListener('searchInProgress', searchInProgressCallback);
+    if (!canceled) {
+      cancel();
+      dispatch?.(actions.setProcessingSearchResults(false));
+      console.error(error);
+    }
   }
+};
+
+const reverse = (text) => {
+  const segments = new Intl.Segmenter(undefined, { granularity: 'grapheme' }).segment(text);
+  return Array.from(segments, ({ segment }) => segment).reverse().join('');
 };
 
 export default searchTextFullFactory;

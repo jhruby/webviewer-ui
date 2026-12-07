@@ -24,6 +24,9 @@ export default (store) => () => {
     selectors.isEmbedPrintSupported(store.getState()),
     selectors.getSortStrategy(store.getState()),
     selectors.getColorMap(store.getState()),
-    { documentViewerKey: activeDocumentViewerKey }
+    {
+      documentViewerKey: activeDocumentViewerKey,
+      forcePrintModal: selectors.hasVitriumPrintSettings(state),
+    }
   );
 };

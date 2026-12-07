@@ -79,7 +79,8 @@ const fireEvent = async (eventName, data, element, instanceId) => {
     await triggerEventHandler(handler, eventName, [data]);
   }
 
-  window.dispatchEvent(new CustomEvent(eventName, { detail: data, bubbles: true, cancelable: true })); // For backward compatibility
+  const event = data instanceof CustomEvent ? data : new CustomEvent(eventName, { detail: data, bubbles: true, cancelable: true });
+  window.dispatchEvent(event); // For backward compatibility
 };
 
 export default fireEvent;

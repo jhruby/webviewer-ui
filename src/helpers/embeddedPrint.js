@@ -147,45 +147,62 @@ export const createEmbeddedPrintPages = async (
 /**
  * Retrieves file data from the document and sends it to a print handler
  * @param {window.Core.Document} pdfDocument document to print
+ * @param {Document|ShadowRoot} [root] Viewer root containing the print iframe
+ * @param {AbortSignal} [signal] Cancels sending a pending job to the browser
  * @returns {Promise<void>} Promise that resolves when the print job is complete
  * @ignore
  */
-export const printEmbeddedPDF = (pdfDocument) => {
+export const printEmbeddedPDF = async (pdfDocument, root = getRootNode(), signal) => {
+  if (signal?.aborted) {
+    return;
+  }
   const windowRef = iosWindowOpen();
-  const printDocument = true;
-  return pdfDocument.getFileData({ printDocument })
-    .then((data) => {
-      const arr = new Uint8Array(data);
-      printDocumentArrayBuffer(arr, windowRef);
-    })
-    .catch((error) => console.error('Print Error status: ', error));
-};
-
-/**
- * Converts a Uint8Array PDF buffer into a Blob, sets it as the source of an iframe for printing,
- * and triggers the print dialog either in a new window or within the iframe itself.
- * @param {Uint8Array} arrayBuffer Binary data of PDF File
- * @param {Window|null} windowRef window to print the PDF
- * @returns {Promise<void>} Promise that resolves when the print job is complete
- * @ignore
- */
-const printDocumentArrayBuffer = (arrayBuffer, windowRef) => {
-  const blob = new Blob([arrayBuffer], { type: 'application/pdf' });
-  const printHandler = getRootNode().getElementById('print-handler');
-  printHandler.src = URL.createObjectURL(blob);
-  if (windowRef) {
-    windowRef.location.href = printHandler.src;
-    setTimeout(() => {
-      windowRef.print();
-    }, 100);
-  } else {
-    return new Promise((resolve) => {
-      const loadListener = function() {
-        printHandler.contentWindow.print();
-        printHandler.removeEventListener('load', loadListener);
-        resolve();
-      };
-      printHandler.addEventListener('load', loadListener);
-    });
+  const closePrintWindow = () => windowRef?.close();
+  signal?.addEventListener('abort', closePrintWindow, { once: true });
+  try {
+    const data = await pdfDocument.getFileData({ printDocument: true });
+    if (!signal?.aborted) {
+      await printDocumentArrayBuffer(new Uint8Array(data), windowRef, root, signal);
+    }
+  } catch (error) {
+    closePrintWindow();
+    throw error;
+  } finally {
+    signal?.removeEventListener('abort', closePrintWindow);
   }
 };
+
+const printDocumentArrayBuffer = (arrayBuffer, windowRef, root, signal) => new Promise((resolve, reject) => {
+  const printHandler = root.getElementById('print-handler');
+  const url = URL.createObjectURL(new Blob([arrayBuffer], { type: 'application/pdf' }));
+  let printTimer;
+  const cleanup = () => {
+    clearTimeout(printTimer);
+    printHandler.removeEventListener('load', print);
+    signal?.removeEventListener('abort', cancel);
+    URL.revokeObjectURL(url);
+  };
+  const cancel = () => {
+    cleanup();
+    resolve();
+  };
+  const print = () => {
+    signal?.removeEventListener('abort', cancel);
+    try {
+      (windowRef || printHandler.contentWindow).print();
+      resolve();
+    } catch (error) {
+      reject(error);
+    } finally {
+      cleanup();
+    }
+  };
+  signal?.addEventListener('abort', cancel, { once: true });
+  if (windowRef) {
+    windowRef.location.href = url;
+    printTimer = setTimeout(print, 100);
+  } else {
+    printHandler.addEventListener('load', print, { once: true });
+    printHandler.src = url;
+  }
+});

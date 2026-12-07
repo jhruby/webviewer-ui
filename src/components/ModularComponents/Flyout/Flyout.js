@@ -47,7 +47,7 @@ const Flyout = ({ flyoutRef, shouldOverflow, recalculatePlacement }) => {
   const flyoutItemRef = useRef(null);
 
   const itemsToRender = items.filter((item) => !item.hidden);
-  const activeChildren = activeItem ? activeItem.children.filter((child) => !child.hidden) : [];
+  const activeChildren = activeItem ? activeItem.children.filter((child) => child && !child.hidden) : [];
 
   // Resolve the per-instance root from the flyout element itself. The module- level `rootNode` singleton in helpers/getRootNode.js is overwritten by whichever WebComponent called setRootNode last, so in multi-WC mode a keyless `getRootNode().querySelector(...)` returns the wrong instance's node and flyouts position themselves against the sibling instance.
   const getLocalRoot = () => resolvedFlyoutRef.current?.getRootNode?.() || getRootNode();

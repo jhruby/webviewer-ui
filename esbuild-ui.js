@@ -295,7 +295,7 @@ const getUiBuildConfig = (isProduction = false, options = {}) => {
     splitting: true,
     format: 'esm',
     target: 'es2020',
-    sourcemap: isProduction,
+    sourcemap: false,
     minify: isProduction,
     define: {
       global: 'globalThis',

@@ -33,9 +33,19 @@ export const syncDocumentViewers = (primarydocumentViewerKey, secondarydocumentV
   }
 };
 
-export const setupOpenURLHandler = (docViewer, store) => {
+export const setupOpenURLHandler = (docViewer, store, { openDirectly = false } = {}) => {
+  let lastOpenedAt = -Infinity;
   docViewer.setOpenURIHandler(
     (uri, isOpenInNewWindow) => {
+      if (openDirectly) {
+        const now = Date.now();
+        if (now - lastOpenedAt >= 500) {
+          lastOpenedAt = now;
+          core.openURI(uri, isOpenInNewWindow);
+        }
+        return;
+      }
+
       store.dispatch(actions.showWarningMessage({
         title: 'warning.connectToURL.title',
         message: 'warning.connectToURL.message',

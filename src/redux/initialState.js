@@ -201,7 +201,7 @@ export default {
       { type: 'divider' },
       { dataElement: 'leftPanelPageTabsMore' },
     ],
-    thumbnailControlMenu: [{ dataElement: 'thumbRotateClockwise' }, { dataElement: 'thumbDelete' }],
+    thumbnailControlMenu: [{ dataElement: 'thumbRotateCounterClockwise' }, { dataElement: 'thumbRotateClockwise' }, { dataElement: 'thumbDelete' }],
     toolButtonObjects: {
       AnnotationCreateCountMeasurement: {
         dataElement: 'countMeasurementToolButton',
@@ -1339,7 +1339,7 @@ export default {
       linkModal: 'URLPanelButton',
       rubberStampTab: 'standardStampPanelButton',
       rubberStampPanel: DataElements.RUBBER_STAMP_PANEL_PRESET_TAB,
-      filterAnnotModal: DataElements.ANNOTATION_USER_FILTER_PANEL_BUTTON,
+      filterAnnotModal: DataElements.ANNOTATION_COLOR_FILTER_PANEL_BUTTON,
       [DataElements.SETTINGS_MODAL]: DataElements.SETTINGS_GENERAL_BUTTON,
       savedSignatures: DataElements.SAVED_SIGNATURES_PANEL_BUTTON,
       openFileModal: 'urlInputPanelButton',
@@ -1577,6 +1577,7 @@ export default {
     isSearchUp: false,
     isSearchInProgress: false,
     isAmbientString: false,
+    isRightToLeft: false,
     clearSearchPanelOnClose: false,
     status: 'SEARCH_NOT_INITIATED',
     results: [],
@@ -1622,6 +1623,8 @@ export default {
     },
     initialLayers: {},
     printQuality: 1,
+    printPageLimit: 0,
+    copyEnabled: true,
     passwordAttempts: -1,
     maxPasswordAttempts: 3,
     loadingProgress: 0,
@@ -1648,6 +1651,7 @@ export default {
   },
   featureFlags: {
     customizableUI: true,
+    printAnnotations: true,
   },
   officeEditor: {
     canUndo: false,

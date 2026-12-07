@@ -13,6 +13,7 @@ import {
 } from 'helpers/embeddedPrint';
 
 import getRootNode from './getRootNode';
+import getCspNonce from './getCspNonce';
 import { createWrappedCore } from 'hooks/useCore/useCore';
 
 const PRINT_QUALITY = 1;
@@ -25,6 +26,53 @@ const printResetStyle = `
 @media print {
   * {
     display: none! important;
+  }
+
+  #print-handler .page__container h1 {
+    padding: 40px 0 0 40px;
+    margin: 0;
+    color: #485056;
+  }
+
+  #print-handler .page__container .print__table {
+    display: table !important;
+    color: black;
+    margin: 40px;
+    width: calc(100% - 80px) !important;
+    border-collapse: separate !important; /* Firefox border rendering */
+    border-spacing: 0;
+    font-size: 1rem;
+  }
+
+  #print-handler .page__container .print__table tr th:first-child,
+  #print-handler .page__container .print__table tr td:first-child {
+    width: 100px !important;
+  }
+
+  #print-handler .page__container .print__table tr {
+    display: table-row !important;
+  }
+
+  #print-handler .page__container .print__table tr td {
+    display: table-cell !important;
+    border-bottom: solid lightgrey 1px;
+    vertical-align: top;
+  }
+
+  #print-handler .page__container .print__table tr td ul {
+    display: block !important;
+    margin: 0;
+    padding-left: 30px;
+  }
+
+  #print-handler .page__container .print__table tr td ul li {
+    display: list-item !important;
+  }
+
+  #print-handler .page__container .print__table tr th {
+    display: table-cell !important;
+    border-bottom: solid grey 1px;
+    text-align: left;
   }
 
   @page {
@@ -163,11 +211,15 @@ const getResetPrintStyle = () => {
   const style = document.createElement('style');
   style.id = 'print-handler-css';
   style.textContent = printResetStyle;
+  const nonce = getCspNonce() || window.parent.document.querySelector('meta[name="nonce"]')?.content;
+  if (nonce) {
+    style.nonce = nonce;
+  }
   return style;
 };
 
-export const printPages = (core, pages) => {
-  const printHandler = getRootNode().getElementById('print-handler');
+export const printPages = (core, pages, root = getRootNode()) => {
+  const printHandler = root.getElementById('print-handler');
   printHandler.innerHTML = '';
   const isApryseWebViewerWebComponent = window.isApryseWebViewerWebComponent;
 
@@ -181,6 +233,10 @@ export const printPages = (core, pages) => {
       const style = getResetPrintStyle();
       document.head.appendChild(style);
     }
+  }
+
+  if (!isApryseWebViewerWebComponent) {
+    printHandler.parentElement.style.height = pages.length === 1 ? '99%' : '100%';
   }
 
   const fragment = document.createDocumentFragment();
@@ -210,18 +266,11 @@ export const printPages = (core, pages) => {
       }
     }
 
-    if (!window.isApryseWebViewerWebComponent) {
-      if (printHandler.children.length === 1) {
-        printHandler.parentElement.setAttribute('style', 'height: 99.99%;');
-      } else {
-        printHandler.parentElement.setAttribute('style', 'height: 100%;');
-      }
-    }
   }
-  printDocument(core, isNativeSafariBrowser);
+  printDocument(core, isNativeSafariBrowser, root);
 };
 
-const printDocument = (core, isNativeSafariBrowser) => {
+const printDocument = (core, isNativeSafariBrowser, root) => {
   const doc = core.getDocument();
   const tempTitle = window.parent.document.title;
 
@@ -242,7 +291,7 @@ const printDocument = (core, isNativeSafariBrowser) => {
     if (window.isApryseWebViewerWebComponent) {
       const printHandler = document.getElementById('print-handler');
       document.body.removeChild(printHandler);
-      const parentElement = getRootNode().querySelector('.PrintHandler');
+      const parentElement = root.querySelector('.PrintHandler');
       parentElement.appendChild(printHandler);
     }
   };
@@ -253,7 +302,7 @@ const printDocument = (core, isNativeSafariBrowser) => {
     // Print for Safari browser. Makes Safari 11 consistently work.
     document.execCommand('print');
   } else {
-    window.print();
+    (isChromeOniOS ? window.parent : window).print();
   }
 };
 const pagesToPrintPageArray = (core, pagesToPrint) => {
@@ -285,6 +334,7 @@ export const print = async (dispatch, useClientSidePrint, isEmbedPrintSupported,
     timezone,
     pagesToPrint,
     documentViewerKey = 1,
+    forcePrintModal = false,
   } = options;
 
   const core = createWrappedCore(documentViewerKey);
@@ -302,7 +352,7 @@ export const print = async (dispatch, useClientSidePrint, isEmbedPrintSupported,
 
   const shouldUseServerPrint = isServerPrintSupported && !useClientSidePrint;
 
-  if (shouldUseServerPrint) {
+  if (shouldUseServerPrint && !forcePrintModal) {
     serverPrint(bbURLPromise);
     return;
   }
@@ -317,7 +367,9 @@ export const print = async (dispatch, useClientSidePrint, isEmbedPrintSupported,
 
   if (canEmbedPrint(core, isEmbedPrintSupported)) {
     embeddedPrintNoneSupportedOptions(options);
-    printEmbeddedPDF(await processEmbeddedPrintOptions(core, options, document, annotationManager));
+    const root = getRootNode();
+    await printEmbeddedPDF(await processEmbeddedPrintOptions(core, options, document, annotationManager), root)
+      .catch((error) => console.error('Print error:', error));
   } else if (includeAnnotations || includeComments || printWithoutModal) {
     const printOptions = {
       includeComments,

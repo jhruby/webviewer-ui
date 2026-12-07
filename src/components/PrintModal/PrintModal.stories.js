@@ -39,115 +39,37 @@ const store = configureStore({
   reducer: () => initialState
 });
 
-const props = {
-  isDisabled: false,
-  isOpen: true,
-  isApplyWatermarkDisabled: false,
-  existingWatermarksRef: { current: null },
-  currentPage: 1,
-  pageRange: 'all',
-  setIsGrayscale: NOOP,
-  setIsCurrentView: NOOP,
-  setShouldFlatten: NOOP,
-  setIncludeAnnotations: NOOP,
-  setIncludeComments: NOOP,
-  setIsWatermarkModalVisible: NOOP,
-  setAllowWatermarkModal: NOOP,
-  closePrintModal: NOOP,
-  createPagesAndPrint: NOOP,
-  pagesToPrint: [],
-  setPagesToPrint: NOOP,
-  count: 0,
-  isPrinting: false,
-};
 
 export const PrintModal = () => (
   <Provider store={store}>
-    <div>
-      <PrintModalContainer>
-        <PrintModalComponent
-          {...props}
-          isFullAPIEnabled={false}
-          useEmbeddedPrint={false}
-        />
-      </PrintModalContainer>
-    </div>
+    <PrintModalContainer />
   </Provider>
 );
 
-// Testing if we show an error when the user types a page number that is greater than the total number of pages
 PrintModal.play = async ({ canvasElement }) => {
   const canvas = within(canvasElement);
-  const customPagesButton = canvas.getByLabelText(getTranslatedText('option.print.specifyPages'));
-  await userEvent.click(customPagesButton);
-  const customPagesInput = document.getElementById('specifyPagesInput');
-  expect(customPagesInput).toBeInTheDocument();
-  await userEvent.click(customPagesInput);
-  await userEvent.type(customPagesInput, '11', { delay: 100 });
-  const testError = canvas.getByText(`${getTranslatedText('message.errorPageNumberPart1')}${getTranslatedText('message.errorPageNumberPart2')}9.`);
-  expect(testError).toBeInTheDocument();
+  await userEvent.click(canvas.getByLabelText(getTranslatedText('option.print.specifyPages')));
+  const customPagesInput = canvas.getByRole('textbox');
+  expect(customPagesInput).toHaveAttribute('placeholder', getTranslatedText('message.customPrintPlaceholder'));
+  await userEvent.type(customPagesInput, '1-2');
+  expect(customPagesInput).toHaveValue('1-2');
+  expect(canvas.queryByLabelText(getTranslatedText('option.print.view'))).toBeNull();
 };
 
-export const EmbeddedPrintModal = () => (
+export const Printing = () => (
   <Provider store={store}>
-    <div>
-      <PrintModalComponent
-        {...props}
-        isFullAPIEnabled={true}
-        useEmbeddedPrint={true}
-      />
-    </div>
+    <PrintModalComponent
+      isOpen
+      isPrinting
+      isPrintButtonDisabled
+      currentPage={1}
+      pageCount={9}
+      printQuality={3}
+      count={2}
+      printTotal={9}
+      closePrintModal={NOOP}
+      createPagesAndPrint={NOOP}
+      setIsWatermarkModalVisible={NOOP}
+    />
   </Provider>
 );
-
-export const DisabledRasterPrintModal = () => (
-  <Provider store={store}>
-    <div>
-      <PrintModalComponent
-        {...props}
-        isFullAPIEnabled={true}
-        useEmbeddedPrint={false}
-        isPrinting={true}
-      />
-    </div>
-  </Provider>
-);
-
-export const DisabledEmbeddedPrintModal = () => (
-  <Provider store={store}>
-    <div>
-      <PrintModalComponent
-        {...props}
-        isFullAPIEnabled={true}
-        useEmbeddedPrint={true}
-        isPrinting={true}
-      />
-    </div>
-  </Provider>
-);
-
-DisabledEmbeddedPrintModal.play = async ({ canvasElement }) => {
-  const canvas = within(canvasElement);
-
-  const printRadioButtons = canvas.queryAllByRole('radio');
-  expect(printRadioButtons.length).toEqual(0);
-
-  const printCheckBoxes = canvas.queryAllByRole('checkbox');
-  expect(printCheckBoxes.length).toEqual(0);
-
-  const printButton = canvas.getByLabelText(getTranslatedText('action.print'));
-  expect(printButton).toBeDisabled();
-};
-
-DisabledRasterPrintModal.play = async ({ canvasElement }) => {
-  const canvas = within(canvasElement);
-
-  const printRadioButtons = canvas.queryAllByRole('radio');
-  expect(printRadioButtons.length).toEqual(0);
-
-  const printCheckBoxes = canvas.queryAllByRole('checkbox');
-  expect(printCheckBoxes.length).toEqual(0);
-
-  const printButton = canvas.getByLabelText(getTranslatedText('action.print'));
-  expect(printButton).toBeDisabled();
-};

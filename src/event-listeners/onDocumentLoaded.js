@@ -186,7 +186,7 @@ export const setPrintHandler = (store, documentViewerKey) => () => {
         selectors.isEmbedPrintSupported(getState()),
         selectors.getSortStrategy(getState()),
         selectors.getColorMap(getState()),
-        { documentViewerKey }
+        { documentViewerKey, forcePrintModal: selectors.hasVitriumPrintSettings(getState()) }
       );
     });
 };
@@ -233,17 +233,38 @@ export const checkDocumentForTools = (dispatch, documentViewerKey) => () => {
 };
 
 export const updateOutlines = (dispatch, documentViewerKey) => () => {
-  const doc = core.getDocument(documentViewerKey);
+  const viewer = core.getDocumentViewer(documentViewerKey);
+  const doc = viewer.getDocument();
   const updateOutlinesInRedux = () => {
-    core.getOutlines(
-      (outlines, documentViewerKey) => {
+    doc.getBookmarks().then((outlines) => {
+      if (viewer.getDocument() === doc) {
         dispatch(actions.setOutlines(outlines, documentViewerKey));
-      },
-      documentViewerKey,
-    );
+        if (outlines?.length) {
+          clearInterval(outlineInterval);
+        }
+      }
+    }).catch((error) => console.warn('Unable to load document outlines', error));
   };
+
+  const stopWatching = () => {
+    clearInterval(outlineInterval);
+    doc.removeEventListener('bookmarksUpdated', updateOutlinesInRedux);
+    viewer.removeEventListener('documentUnloaded', stopWatching);
+  };
+
+  let attempts = 0;
+  const outlineInterval = setInterval(() => {
+    if (attempts >= 20) {
+      clearInterval(outlineInterval);
+    } else {
+      attempts += 1;
+      updateOutlinesInRedux();
+    }
+  }, 3000);
   doc.addEventListener('bookmarksUpdated', updateOutlinesInRedux);
+  viewer.addEventListener('documentUnloaded', stopWatching);
   outlineUtils.setDoc(doc, documentViewerKey);
+  updateOutlinesInRedux();
 };
 
 export const setNextActivePanelDueToEmptyCurrentPanel = (currentActivePanel, store) => {

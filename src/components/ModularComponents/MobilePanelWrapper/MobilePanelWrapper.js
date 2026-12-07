@@ -11,6 +11,8 @@ import { PANEL_SIZES, panelNames } from 'constants/panel';
 import useResizeObserver from 'hooks/useResizeObserver';
 import ErrorBoundaryComponent from 'components/ErrorBoundaryComponent';
 import COMPONENT_TYPES from 'constants/componentTypes';
+import Icon from 'components/Icon';
+import { useTranslation } from 'react-i18next';
 const propTypes = {
   children: PropTypes.node,
 };
@@ -22,6 +24,7 @@ const  smallSizedPanels = [panelNames.SIGNATURE_LIST, panelNames.RUBBER_STAMP];
 const MobilePanelWrapper = ({ children }) => {
   const isMobile = isMobileSize();
   const dispatch = useDispatch();
+  const { t } = useTranslation();
   const contentElement = children?.props?.dataElement;
 
   const isOpen = useSelector((state) => selectors.isElementOpen(state, MOBILE_PANEL_WRAPPER));
@@ -117,7 +120,14 @@ const MobilePanelWrapper = ({ children }) => {
           <div className="swipe-indicator" />
         </div>
       </Swipeable>
-      <div className="mobile-panel-body" css={wrapperBodyStyle}>
+      <div className={classNames('mobile-panel-body', contentElement)} css={wrapperBodyStyle}>
+        {contentElement === 'stylePanel' && (
+          <div className="close-container">
+            <button type="button" className="close-icon-container" aria-label={t('action.close')} onClick={closePanel}>
+              <Icon glyph="ic_close_black_24px" className="close-icon" />
+            </button>
+          </div>
+        )}
         {React.Children.map(children, (child) => (
           <ErrorBoundaryComponent
             dataElement={child.props.dataElement}

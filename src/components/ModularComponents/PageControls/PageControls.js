@@ -37,6 +37,10 @@ function PageControls(props) {
     setCurrentPageOfTotal(label);
   }, [totalPages, currentPage, isCustomPageLabelsEnabled]);
 
+  if (!totalPages || !currentPage) {
+    return null;
+  }
+
   return (
     <div
       className={

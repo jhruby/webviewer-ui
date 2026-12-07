@@ -76,6 +76,19 @@
       border: 1px solid var(--focus-border);
     }
 
+    input.search-panel-input.right-to-left {
+      text-align: right;
+    }
+
+    input.search-panel-input {
+      unicode-bidi: bidi-override !important;
+      direction: unset !important;
+    }
+
+    .search-panel-input.with-value {
+      padding-inline-end: 23px;
+    }
+
     input {
       width: 100%;
       padding-inline-end: 26px;

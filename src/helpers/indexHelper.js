@@ -269,7 +269,7 @@ function createInstanceDocumentViewer(store, instanceI18n, instanceRootNode) {
     setInstanceRootNode(instanceId, instanceRootNode);
   }
   const documentViewer = addDocumentViewer(1, instanceId);
-  setupOpenURLHandler(documentViewer, store);
+  setupOpenURLHandler(documentViewer, store, { openDirectly: true });
   setupFormSubmissionHandler(documentViewer, store);
 
   store.dispatch(actions.setInstanceId(instanceId));

@@ -631,7 +631,10 @@ WebViewer(...)
           selectors.isEmbedPrintSupported(getState()),
           selectors.getSortStrategy(getState()),
           selectors.getColorMap(getState()),
-          { documentViewerKey: activeDocumentViewerKey }
+          {
+            documentViewerKey: activeDocumentViewerKey,
+            forcePrintModal: selectors.hasVitriumPrintSettings(getState()),
+          }
         );
       },
       // TODO Compare: Intergrate panels with compare

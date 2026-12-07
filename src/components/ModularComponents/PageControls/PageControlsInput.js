@@ -1,7 +1,7 @@
 import React, { forwardRef, useEffect, useRef, useState } from 'react';
 import useCore from 'hooks/useCore';
 import classNames from 'classnames';
-import { shallowEqual, useSelector } from 'react-redux';
+import { useSelector } from 'react-redux';
 import selectors from 'selectors';
 import PropTypes from 'prop-types';
 import FlyoutItemContainer from '../FlyoutItemContainer';
@@ -24,14 +24,13 @@ const PageControlsInput = forwardRef((props, ref) => {
   const allowPageNavigation = useSelector(selectors.getAllowPageNavigation);
   const activeDocumentViewerKey = useSelector(selectors.getActiveDocumentViewerKey);
   const totalPages = useSelector((state) => selectors.getTotalPages(state, activeDocumentViewerKey));
-  const pageLabels = useSelector((state) => selectors.getPageLabels(state, activeDocumentViewerKey), shallowEqual);
-  const currentPageLabel = useSelector((state) => selectors.getCurrentPageLabel(state, activeDocumentViewerKey));
+  const currentPageLabel = useSelector((state) => selectors.getCurrentPage(state, activeDocumentViewerKey));
 
   const { t } = useTranslation();
   const isMobile = isMobileSize();
   const [isFocused, setIsFocused] = useState(false);
   const [input, setInput] = useState(currentPageLabel);
-  const inputWidth = input ? input.length * (isMobile ? 10 : 11.5) : 0;
+  const inputWidth = String(input ?? '').length * (isMobile ? 10 : 11.5);
 
   useDidUpdate(() => {
     if (!isFocused) {
@@ -70,34 +69,34 @@ const PageControlsInput = forwardRef((props, ref) => {
     }
   };
 
+  const isValidInput = (value) => {
+    return /^[1-9]\d*$/.test(value);
+  };
+
   const onChange = (e) => {
-    if (!pageLabels?.some((p) => p.startsWith(e.target.value))) {
-      return;
+    const { value } = e.target;
+    const isValidPrefix = isValidInput(value) && Number(value) <= totalPages;
+    if (!value || isValidPrefix) {
+      setInput(value);
     }
-    setInput(e.target.value);
   };
 
   const onSubmit = (e) => {
     e.preventDefault();
 
-    const isValidInput = input === '' || pageLabels.includes(input);
-    if (isValidInput) {
-      const pageToGo = pageLabels.indexOf(input) + 1;
-      core.setCurrentPage(pageToGo);
+    const pageToGo = Number(input);
+    if (Number.isInteger(pageToGo) && pageToGo > 0 && pageToGo <= totalPages) {
+      core.setCurrentPage(pageToGo, activeDocumentViewerKey);
     } else {
       inputRef.current.blur();
     }
   };
 
-  const style = {};
-  if (isFocused) {
-    style.width = inputWidth;
-  } else {
-    style.width = inputWidth - 10;
-  }
+  const style = { width: inputWidth };
 
   const formInput =
     <form
+      action=''
       className="page-controls-input-form"
       onSubmit={onSubmit}
     >
