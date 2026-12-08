@@ -5,6 +5,7 @@ import './Accessibility.scss';
 import classNames from 'classnames';
 import actions from 'actions';
 import getRootNode from 'helpers/getRootNode';
+import { isRefreshingReadingOrder } from 'helpers/streamedPdfReadingOrder';
 import useCore from 'hooks/useCore';
 import { workerTypes } from 'constants/types';
 import { useTranslation } from 'react-i18next';
@@ -20,7 +21,8 @@ function Accessibility() {
   const isSearchPanelOpen = useSelector((state) => selectors.isElementOpen(state, 'searchPanel'));
   const isSearchPanelDisabled = useSelector((state) => selectors.isElementDisabled(state, 'searchPanel'));
 
-  const accessibleReadingOrderManager = core.getDocumentViewer()?.getAccessibleReadingOrderManager();
+  const viewer = core.getDocumentViewer();
+  const accessibleReadingOrderManager = viewer?.getAccessibleReadingOrderManager();
 
   const [isVisible, setIsVisible] = useState(false);
 
@@ -30,7 +32,9 @@ function Accessibility() {
     };
 
     const handleModeEnded = () => {
-      dispatch(actions.setShouldAddA11yContentToDOM(false));
+      if (!isRefreshingReadingOrder(viewer)) {
+        dispatch(actions.setShouldAddA11yContentToDOM(false));
+      }
     };
 
     accessibleReadingOrderManager.addEventListener('accessibleReadingOrderModeStarted', handleModeStarted);

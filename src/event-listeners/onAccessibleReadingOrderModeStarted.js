@@ -1,7 +1,14 @@
 import actions from 'actions';
 import core from 'core';
+import { isRefreshingReadingOrder, watchForReadingOrderRetry } from 'helpers/streamedPdfReadingOrder';
 
-export default (dispatch, store) => () => {
+export default (dispatch, store, documentViewerKey) => () => {
+  const viewer = core.getDocumentViewer(documentViewerKey);
+  if (isRefreshingReadingOrder(viewer)) {
+    return;
+  }
+  watchForReadingOrderRetry(viewer);
+
   dispatch(actions.openElement('loadingModal'));
 
   const state = store.getState();

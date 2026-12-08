@@ -4,7 +4,6 @@ import { prepareAccessibleModeContent } from 'helpers/accessibility';
 
 jest.mock('core', () => ({
   getDocumentViewer: jest.fn(),
-  getViewerElement: jest.fn(),
 }));
 
 jest.mock('helpers/accessibility', () => ({
@@ -22,13 +21,14 @@ describe('onPageComplete', () => {
       querySelector: jest.fn(() => ({ tabIndex: undefined })),
     };
 
+    const doc = {};
     core.getDocumentViewer.mockReturnValue({
+      getDocument: () => doc,
+      getViewerElement: () => mockViewerElement,
       getAccessibleReadingOrderManager: () => ({
         isStructuredFile: mockIsStructuredFile,
       }),
     });
-
-    core.getViewerElement.mockReturnValue(mockViewerElement);
   });
 
   const createStore = (overrides = {}) => ({
@@ -70,6 +70,6 @@ describe('onPageComplete', () => {
 
     await handler(3);
 
-    expect(prepareAccessibleModeContent).toHaveBeenCalledWith(store, 3);
+    expect(prepareAccessibleModeContent).toHaveBeenCalledWith(store, 3, core.getDocumentViewer());
   });
 });

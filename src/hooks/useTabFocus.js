@@ -20,14 +20,13 @@ export default function useTabFocus(enabled = true) {
       const currentIndex = focusableArray.indexOf(currentElement);
       const arrayLength = focusableArray.length;
 
-      let nextIndex = (currentIndex + direction + arrayLength) % arrayLength;
-
-      while (nextIndex !== currentIndex) {
-        const nextElement = focusableArray[nextIndex];
-        if (isElementVisible(nextElement)) {
-          return nextElement;
+      let index = currentIndex === -1 && direction === -1 ? arrayLength : currentIndex;
+      for (let count = 0; count < arrayLength; count++) {
+        index = (index + direction + arrayLength) % arrayLength;
+        const candidate = focusableArray[index];
+        if (candidate !== currentElement && isElementVisible(candidate)) {
+          return candidate;
         }
-        nextIndex = (nextIndex + direction + arrayLength) % arrayLength;
       }
 
       return null;
@@ -46,22 +45,26 @@ export default function useTabFocus(enabled = true) {
           return;
         }
 
-        const activeElement = getRootNode().activeElement;
-        let nextElement;
-        if (e.shiftKey) {
-          nextElement = getNextFocusableElement(activeElement, -1);
-        } else {
-          nextElement = getNextFocusableElement(activeElement, 1);
+        const root = getRootNode();
+        const activeElement = root.activeElement;
+        if (activeElement !== viewerElement) {
+          const nextElement = getNextFocusableElement(activeElement, e.shiftKey ? -1 : 1);
+          if (!nextElement?.id.includes('pageText')) {
+            return;
+          }
+          const displayMode = documentViewer.getDisplayModeManager().getDisplayMode();
+          const inVisiblePage = displayMode.getVisiblePages().some((page) =>
+            viewerElement.querySelector(`#pageContainer${page}`)?.contains(activeElement));
+          if (inVisiblePage) {
+            return;
+          }
         }
-        const displayMode = documentViewer.getDisplayModeManager().getDisplayMode();
-        const visiblePages = displayMode.getVisiblePages();
-        const currentPageContainers = visiblePages.map((page) => getRootNode().querySelector(`#pageContainer${page}`));
-        const isActiveElementInContainers = currentPageContainers.some((container) => container.contains(activeElement));
-        // get the correct page if the last selected element was outside of the visible page containers or if the active element is the document
-        if ((nextElement.id.includes('pageText') && !isActiveElementInContainers) || activeElement?.className === 'document') {
+
+        const page = viewerElement.querySelector(`#pageContainer${pageNumber}`);
+        const target = page?.querySelector(`#pageText${pageNumber}`) || page;
+        target?.focus();
+        if (target && root.activeElement === target) {
           e.preventDefault();
-          const activePageText = getRootNode().querySelector(`#pageText${pageNumber}`);
-          activePageText.focus();
         }
       }
     };

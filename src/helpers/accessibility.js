@@ -60,27 +60,45 @@ export function shouldEndAccessibleReadingOrderMode() {
   accessibleReadingOrderManager?.endAccessibleReadingOrderMode();
 }
 
-export function prepareAccessibleModeContent(store, pageNumber) {
+export function prepareAccessibleModeContent(store, pageNumber, viewer, isCurrentFallback) {
   const state = store.getState();
-  const documentViewerKey = state.viewer.activeDocumentViewerKey;
 
   if (state.viewer.shouldAddA11yContentToDOM) {
-    core.getDocument(documentViewerKey).loadPageText(pageNumber, (text) => {
+    const doc = viewer.getDocument();
+    if (!doc) {
+      return;
+    }
+    doc.loadPageText(pageNumber, async (text) => {
+      // A no-structure event already settled this fallback's status. Page-complete
+      // callers need to check again because the reader can restart during text extraction.
+      const needsText = isCurrentFallback ? isCurrentFallback() : !await viewer.getAccessibleReadingOrderManager().isStructuredFile();
+      if (!needsText || viewer.getDocument() !== doc ||
+        !store.getState().viewer.shouldAddA11yContentToDOM) {
+        return;
+      }
       const id = `pageText${pageNumber}`;
-      // remove duplicate / pre-existing divs first before appending again
-      const pageContainerElement = core.getViewerElement(documentViewerKey).querySelector(`#pageContainer${pageNumber}`);
+      // Reuse a fallback inserted by another page-text callback so it keeps keyboard focus.
+      const pageContainerElement = viewer.getViewerElement().querySelector(`#pageContainer${pageNumber}`);
+      if (!pageContainerElement) {
+        return;
+      }
+      const pageText = `Page ${pageNumber}.\n${text}\nEnd of page ${pageNumber}.`;
       const existingTextContainer = pageContainerElement.querySelector(`#${id}`);
       if (existingTextContainer) {
-        pageContainerElement.removeChild(existingTextContainer);
+        existingTextContainer.textContent = pageText;
+        return;
       }
 
       const textContainer = document.createElement('div');
       textContainer.tabIndex = 0;
-      textContainer.textContent = `Page ${pageNumber}.\n${text}\nEnd of page ${pageNumber}.`;
+      textContainer.textContent = pageText;
       textContainer.style = 'font-size: 5px; overflow: auto; position: absolute; z-index: -99999; top: 0; bottom: 0;';
       textContainer.id = id;
       // add pageText to the beginning of the pageContainer so that it comes first in tab order
       pageContainerElement.prepend(textContainer);
+      if (pageContainerElement.getRootNode().activeElement === pageContainerElement) {
+        textContainer.focus({ preventScroll: true });
+      }
     });
   }
 }
